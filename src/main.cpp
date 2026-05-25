@@ -1,3 +1,12 @@
+/*
+  Dry Box Controller
+  Author: Tam Nguyen
+  Date: 2024-06-01
+  Description: This is the main logic for the dry box controller.It manages the different screens, 
+  user interactions, and coordinates between the display, rotary encoder, button, filament settings,
+  and heat controller.
+*/
+
 #include <Arduino.h>
 #include <DHT.h>
 #include <Button.h>
@@ -50,6 +59,12 @@ enum PauseStep {
   PAUSE_CONFIRM = 0  // 0 = Resume, 1 = Stop
 };
 
+// ==================== MANUAL SCREEN STATES =====================
+enum ManualStep {
+  MANUAL_ADJUST_TEMP = 0,
+  MANUAL_RUNNING = 1
+};
+
 // ==================== OBJECTS ==========================
 DHT_Async dht(DHT_PIN, DHT_TYPE);
 Display display;
@@ -84,11 +99,18 @@ bool isRunning = false;  // Whether the drying process is running
 PauseStep pauseStep = PAUSE_CONFIRM;
 int pauseSelection = 0;  // 0 = Resume, 1 = Stop
 
+// ==================== MANUAL SCREEN STATE ==================
+ManualStep manualStep = MANUAL_ADJUST_TEMP;
+int manualTargetTemp = 40;  // Initial target temperature
+bool manualIsRunning = false;  // Whether manual heater is running
+
 // ===================== BUTTON LOGIC =====================
 unsigned long lastPress = 0;
 const unsigned long DC_TIMEOUT = 300;
+const unsigned long LONG_PRESS_TIMEOUT = 1000;  // 1 second for long press
 uint8_t pressCount = 0;
 bool waitingSingle = false;
+bool isLongPressHandled = false;  // Track if long press was already handled
 
 // ===================== DISPLAY UPDATE TIMING =====================
 unsigned long lastDisplayUpdate = 0;
@@ -160,7 +182,16 @@ void updateScreenOnChange() {
         rotaryHandler.setSelection(0);
         break;
       case MANUAL_SCREEN:
-        display.manualDisplay();
+        // Initialize manual screen
+        manualStep = MANUAL_ADJUST_TEMP;
+        manualTargetTemp = 40;
+        manualIsRunning = false;
+        display.setManualTargetTemp(manualTargetTemp);
+        display.setManualRunning(manualIsRunning);
+        display.resetManualDisplayState();
+        rotaryHandler.setMinSelection(40);
+        rotaryHandler.setMaxSelection(80);
+        rotaryHandler.setSelection(manualTargetTemp);
         break;
       case PAUSE_SCREEN:
         // Initialize pause screen
@@ -290,6 +321,18 @@ void loop() {
   else if (currentScreen == PAUSE_SCREEN) {
     display.showPauseDialog(pauseSelection);
   }
+  else if (currentScreen == MANUAL_SCREEN) {
+    display.setManualCurrentTemp(temperature);
+    display.updateManualDisplay();
+    
+    // Update heater if running
+    if (manualIsRunning) {
+      heatController.setTarget(manualTargetTemp);
+      heatController.update(temperature);
+    } else {
+      heatController.shutdown();
+    }
+  }
 
   // ===================== BUTTON HANDLING =====================
   if (button.pressed()) {
@@ -302,9 +345,33 @@ void loop() {
     } else {
       pressCount = 1;
       waitingSingle = true;
+      isLongPressHandled = false;  // Reset long press flag for new press
     }
 
     lastPress = now;
+  }
+
+  // Check for long press (3 seconds) in manual mode
+  if (currentScreen == MANUAL_SCREEN && button.read() == Button::PRESSED && !isLongPressHandled) {
+    unsigned long now = millis();
+    if (now - lastPress >= LONG_PRESS_TIMEOUT) {
+      isLongPressHandled = true;
+      
+      // Toggle manual heater on/off
+      if (!manualIsRunning) {
+        Serial.println("MANUAL START");
+        manualIsRunning = true;
+        display.setManualRunning(true);
+      } else {
+        Serial.println("MANUAL STOP");
+        manualIsRunning = false;
+        display.setManualRunning(false);
+        heatController.shutdown();
+      }
+      
+      pressCount = 0;  // Reset press count to avoid accidental clicks after long press
+      waitingSingle = false;
+    }
   }
 
   // Handle after timeout
@@ -475,6 +542,15 @@ void loop() {
           previousScreen = PAUSE_SCREEN;  // Force screen update
         }
       }
+      // Manual screen button handling
+      else if (currentScreen == MANUAL_SCREEN) {
+        if (manualStep == MANUAL_ADJUST_TEMP && !manualIsRunning) {
+          // In adjust temp mode and not running: clicking will allow temp adjustment
+          // The rotary encoder already handles the adjustment, so just update display
+          display.setManualTargetTemp(manualTargetTemp);
+          manualStep = MANUAL_ADJUST_TEMP;
+        }
+      }
     }
 
     // DOUBLE CLICK
@@ -498,8 +574,11 @@ void loop() {
         display.resetStartConfirmDialog();
         display.resetStartDisplayState();
         display.resetPauseState();
+        display.resetManualDisplayState();
         isRunning = false;
         display.setRunning(false);
+        manualIsRunning = false;
+        heatController.shutdown();
         currentScreen = MAIN_SCREEN;
         rotaryHandler.setMinSelection(MENU_MIN);
         rotaryHandler.setMaxSelection(MENU_MAX);
@@ -590,6 +669,14 @@ void loop() {
     if (newPauseSelection != pauseSelection) {
       pauseSelection = newPauseSelection;
       display.setPauseSelection(pauseSelection);
+    }
+  }
+  else if (currentScreen == MANUAL_SCREEN) {
+    // Manual screen: rotary adjusts target temperature (20-80°C)
+    int selection = rotaryHandler.getSelection();
+    if (selection != manualTargetTemp) {
+      manualTargetTemp = selection;
+      display.setManualTargetTemp(manualTargetTemp);
     }
   }
 }

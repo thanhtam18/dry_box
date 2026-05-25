@@ -109,15 +109,6 @@ void Display::setsDisplay() {
     lcd.print("[Temp]");
 }
 
-void Display::manualDisplay() {
-    lcd.clear();
-    lcd.setCursor(1, 0);
-    lcd.print("[Status]");
-    lcd.setCursor(8, 0);
-    lcd.print("[Temp]");
-}
-
-
 void Display::showSelection(int selection) {
     unsigned long now = millis();
     if (now - lastBlinkMillis >= kBlinkIntervalMs) {
@@ -538,4 +529,76 @@ void Display::showPWMValues(uint8_t heaterPwm, uint8_t fanInPwm, uint8_t fanOutP
 
 void Display::resetPWMDisplayState() {
     lastPWMDisplayShown = false;
+}
+
+// ===================== MANUAL SCREEN METHODS ======================
+
+void Display::setManualTargetTemp(int temp) {
+    if (temp >= 40 && temp <= 80) {
+        manualTargetTemp = temp;
+    }
+}
+
+void Display::setManualCurrentTemp(float temp) {
+    manualCurrentTemp = temp;
+}
+
+void Display::setManualRunning(bool running) {
+    manualIsRunning = running;
+}
+
+void Display::updateManualDisplay() {
+    int tempInt = static_cast<int>(manualCurrentTemp);
+    
+    if (lastManualTargetDisplay != manualTargetTemp || 
+        lastManualCurrentDisplay != tempInt || 
+        lastManualRunningStateDisplay != manualIsRunning) {
+        
+        lcd.clear();
+        
+        // Row 0: Headers
+        lcd.setCursor(0, 0);
+        lcd.print("[T1]  [T2]");
+        
+        // Row 1: Values and status
+        lcd.setCursor(0, 1);
+        
+        // T1 (target temp)
+        if (manualTargetTemp < 10) {
+            lcd.print("  ");
+        } else if (manualTargetTemp < 100) {
+            lcd.print(" ");
+        }
+        lcd.print(manualTargetTemp);
+        lcd.print("C");
+        
+        // T2 (current temp)
+        lcd.setCursor(6, 1);
+        if (tempInt < 10) {
+            lcd.print("  ");
+        } else if (tempInt < 100) {
+            lcd.print(" ");
+        }
+        lcd.print(tempInt);
+        lcd.print("C");
+        
+        // Status
+        lcd.setCursor(11, 1);
+        if (manualIsRunning) {
+            lcd.print(" [ON]");
+        } else {
+            lcd.print("[OFF]");
+        }
+        
+        lastManualTargetDisplay = manualTargetTemp;
+        lastManualCurrentDisplay = tempInt;
+        lastManualRunningStateDisplay = manualIsRunning;
+    }
+}
+
+void Display::resetManualDisplayState() {
+    lastManualTargetDisplay = -1;
+    lastManualCurrentDisplay = -1.0;
+    lastManualRunningStateDisplay = false;
+    lastManualDisplayCalled = false;
 }
