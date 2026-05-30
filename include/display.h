@@ -20,8 +20,7 @@ class Display {
     int lastTemperatureDisplay = -1;  // Track last displayed temperature
     bool lastCursorOnTypeDisplay = true;  // Track last displayed cursor position
     bool lastSetsDisplayCalled = false;  // Track if setsDisplay() was already called
-
-    // Start screen state
+    bool lastManualDisplayCalled = false;  // Track if manualDisplay() was already called
     FilamentType startFilament = PLA;
     int startHours = 0;
     int startMinutes = 0;
@@ -53,13 +52,20 @@ class Display {
     
     // PWM display state
     bool lastPWMDisplayShown = false;  // Track if PWM display was already shown
+    
+    // Manual screen state
+    int manualTargetTemp = 40;  // Target temperature for manual mode
+    float manualCurrentTemp = 0.0;  // Current temperature from DHT11
+    bool manualIsRunning = false;  // Whether manual heater is running
+    int lastManualTargetDisplay = -1;  // Track last displayed target temp
+    float lastManualCurrentDisplay = -1.0;  // Track last displayed current temp
+    bool lastManualRunningStateDisplay = false;  // Track last displayed running state
 
  public:
     void Init();
     void mainDisplay();
     void startDisplay();
     void setsDisplay();
-    void manualDisplay();
     void showTemHum(float t, float h);
     void showSelection(int selection);
     
@@ -139,4 +145,13 @@ class Display {
     int getSettingsStep() const { return settingsStep; }
     bool isCursorOnType() const { return cursorOnType; }
     int getConfirmSelection() const { return confirmSelection; }
+    
+    // Manual screen methods
+    void updateManualDisplay();
+    void setManualTargetTemp(int temp);
+    void setManualCurrentTemp(float temp);
+    void setManualRunning(bool running);
+    void resetManualDisplayState();
+    int getManualTargetTemp() const { return manualTargetTemp; }
+    bool isManualRunning() const { return manualIsRunning; }
 };
