@@ -222,7 +222,7 @@ void loop() {
         }
         display.showTemHum(temperature, humidity);
         heatController.setTarget(filament.getTemperature(currentStartFilament));
-        heatController.update(temperature);
+        heatController.update(temperature, humidity);
       }
     } else {
       heatController.shutdown();
@@ -265,7 +265,7 @@ void loop() {
           Serial.println(heatController.getFanOutPwm());
         }
 
-        heatController.update(temperature);
+        heatController.update(temperature, humidity);
       }
     } else {
       // If not running, shouldn't be on this screen

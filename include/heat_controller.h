@@ -12,12 +12,13 @@ public:
     void setTarget(float temp);
     void setMaxPower(uint8_t pwm);
     void setFanBase(uint8_t basePwm);
+    void setHumidityThreshold(float threshold);
 
     void setMaxSafeTemp(float temp);   // NEW: đặt nhiệt độ bảo vệ
     bool isOverheated() const { return overheat; }
     void resetSafety();                // NEW: reset trạng thái bảo vệ
 
-    void update(float currentTemp);
+    void update(float currentTemp, float currentHumidity);
     void shutdown();
     float getTarget() const { return targetTemp; }
     uint8_t getHeaterPwm() const { return heaterPwm; }
@@ -34,7 +35,8 @@ private:
     bool overheat = false;      // NEW: cờ báo lỗi
 
     uint8_t maxPower = 255;
-    uint8_t fanBase = 80;
+    uint8_t fanBase = 30;
+    float humidityThreshold = 40.0;
     float filteredTemp = 0;
     uint8_t heaterPwm = 0;
     uint8_t fanInPwm = 0;

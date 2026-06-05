@@ -21,6 +21,10 @@ void HeatController::setFanBase(uint8_t basePwm) {
     fanBase = constrain(basePwm, 0, 255);
 }
 
+void HeatController::setHumidityThreshold(float threshold) {
+    humidityThreshold = threshold;
+}
+
 void HeatController::setMaxSafeTemp(float temp) {
     maxSafeTemp = temp;
 }
@@ -29,7 +33,7 @@ void HeatController::resetSafety() {
     overheat = false;
 }
 
-void HeatController::update(float currentTemp) {
+void HeatController::update(float currentTemp, float currentHumidity) {
 
     // ==========================
     // OVERHEAT
@@ -91,8 +95,11 @@ void HeatController::update(float currentTemp) {
     // ==========================
     // FAN OUT
     // ==========================
-    if (filteredTemp > targetTemp) {
-        fanOutPwm = map(filteredTemp - targetTemp, 0, 3, fanBase, 255);
+    if (filteredTemp >= targetTemp && currentHumidity > humidityThreshold) {
+        float humidityExcess = currentHumidity - humidityThreshold;
+        float humidityRange = 100.0 - humidityThreshold;
+        float scale = constrain(humidityExcess / humidityRange, 0.0, 1.0);
+        fanOutPwm = fanBase + (uint8_t)((255 - fanBase) * scale + 0.5);
     } else {
         fanOutPwm = fanBase;
     }
