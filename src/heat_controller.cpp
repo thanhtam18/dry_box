@@ -33,78 +33,84 @@ void HeatController::resetSafety() {
     overheat = false;
 }
 
-void HeatController::update(float currentTemp, float currentHumidity) {
-
+void HeatController::update(float currentTemp,
+                            float currentHumidity)
+{
     // ==========================
     // OVERHEAT
     // ==========================
-    if (currentTemp >= maxSafeTemp) {
+    if (currentTemp >= maxSafeTemp)
+    {
         shutdown();
         overheat = true;
         return;
     }
 
     // ==========================
-    // FILTER TEMP (giảm noise)
+    // HEATER CONTROL
+    // Bang-Bang + Hysteresis
     // ==========================
-    filteredTemp = 0.25 * currentTemp + 0.75 * filteredTemp;
 
-    float error = targetTemp - filteredTemp;
+    const float HEAT_HYST = 2.0f;
 
-    // ==========================
-    // 1. BOOST MODE (không cần tune)
-    // ==========================
-    if (error > 12) {
-        heaterPwm = maxPower;
+    static bool heaterEnabled = true;
+
+    if (currentTemp >= targetTemp)
+    {
+        heaterEnabled = false;
+    }
+    else if (currentTemp <= targetTemp - HEAT_HYST)
+    {
+        heaterEnabled = true;
     }
 
-    // ==========================
-    // 2. MID ZONE (auto scaling)
-    // ==========================
-    else if (error > 0) {
-
-        // nonlinear control (rất quan trọng)
-        float e = error / 12.0;   // normalize 0→1
-
-        // curve power (giúp nhanh lúc đầu, mượt lúc gần)
-        heaterPwm = maxPower * (e * e);  // quadratic curve
-    }
+    heaterPwm =
+        heaterEnabled ? maxPower : 0;
 
     // ==========================
-    // 3. AT TARGET
+    // FAN IN
+    // Luôn tuần hoàn khí nóng
     // ==========================
-    else {
-        heaterPwm = 0;
-    }
 
-    heaterPwm = constrain(heaterPwm, 0, maxPower);
-
-    // ==========================
-    // FAN IN (không phá nhiệt)
-    // ==========================
-    if (error > 12) {
-        fanInPwm = 255;
-    } else if (error > 0) {
-        fanInPwm = map(error, 0, 12, fanBase, 180);
-    } else {
-        fanInPwm = fanBase;
-    }
-
-    fanInPwm = constrain(fanInPwm, fanBase, 255);
+    fanInPwm = 255;
 
     // ==========================
     // FAN OUT
+    // Chỉ xả ẩm khi đã gần đạt nhiệt độ
     // ==========================
-    if (filteredTemp >= targetTemp && currentHumidity > humidityThreshold) {
-        float humidityExcess = currentHumidity - humidityThreshold;
-        float humidityRange = 100.0 - humidityThreshold;
-        float scale = constrain(humidityExcess / humidityRange, 0.0, 1.0);
-        fanOutPwm = fanBase + (uint8_t)((255 - fanBase) * scale + 0.5);
-    } else {
-        fanOutPwm = fanBase;
-    }
 
-    fanOutPwm = constrain(fanOutPwm, fanBase, 255);
+    if (currentTemp >= targetTemp - 2.0f)
+    {
+        if (currentHumidity > humidityThreshold)
+        {
+            float humidityExcess =
+                currentHumidity -
+                humidityThreshold;
+
+            float scale =
+                constrain(
+                    humidityExcess /
+                    (100.0f - humidityThreshold),
+                    0.0f,
+                    1.0f);
+
+            fanOutPwm =
+                fanBase +
+                (uint8_t)(
+                    (255 - fanBase) *
+                    scale);
+        }
+        else
+        {
+            fanOutPwm = fanBase;
+        }
+    }
+    else
+    {
+        // Giai đoạn làm nóng:
+        // hạn chế thất thoát nhiệt
+        fanOutPwm = 0;
+    }
 
     // ==========================
     // APPLY

@@ -35,8 +35,8 @@ private:
     bool overheat = false;      // NEW: cờ báo lỗi
 
     uint8_t maxPower = 255;
-    uint8_t fanBase = 30;
-    float humidityThreshold = 40.0;
+    uint8_t fanBase = 50;
+    float humidityThreshold = 50.0;
     float filteredTemp = 0;
     uint8_t heaterPwm = 0;
     uint8_t fanInPwm = 0;
